@@ -12,7 +12,7 @@ Apres-midi:
 
 - on a commencer le css 
 
-
+- on a réussi a setup le register avec la BDD
 
 
 
