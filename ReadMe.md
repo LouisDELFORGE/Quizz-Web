@@ -14,6 +14,8 @@ Apres-midi:
 
 - on a réussi a setup le register avec la BDD
 
+- on a réussi a setup le log in avec la BDD
+
 
 
 
