@@ -3,12 +3,14 @@ Matin:
 
 -on a setup git
 
--on a fais login.html + accueil.html + register.html
+-on a fais login.html + register.html + on a commencer accueil.html
 
 -on a fais la base de données sur looping
 
 
 Apres-midi:
+
+- on a commencer le css 
 
 
 
