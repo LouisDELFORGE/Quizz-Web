@@ -1,10 +1,23 @@
 <?php
 require_once __DIR__ . '/Scripts/database.php';
+session_start();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     header('Allow: POST');
     exit('Méthode non autorisée.');
+}
+
+$idQuestionSession = $_POST['id_question_session'] ?? null;
+if (is_string($idQuestionSession) && $idQuestionSession !== '') {
+    if (!isset($_SESSION['questions'][$idQuestionSession])) {
+        http_response_code(404);
+        exit('Question introuvable.');
+    }
+
+    unset($_SESSION['questions'][$idQuestionSession]);
+    header('Location: quizz.php');
+    exit;
 }
 
 $idQuestion = filter_var(

@@ -1,0 +1,121 @@
+:root {
+  --text: #222;
+  --lavender: #f0e6fa;
+  --lavender-border: #d3b5e5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  width: 90%;
+  max-width: 600px;
+  margin: 20px auto;
+  padding: 20px;
+  color: var(--text);
+  font-family: "Poppins", Arial, sans-serif;
+  background:
+    radial-gradient(circle at 15% 10%, rgba(255, 107, 126, 0.12), transparent 24rem),
+    radial-gradient(circle at 85% 90%, rgba(255, 172, 51, 0.12), transparent 28rem),
+    #fffaf7;
+}
+
+h1 {
+  margin: 0 0 20px;
+  color: grey;
+}
+
+p {
+  margin: 20px 0;
+  padding: 16px 20px;
+  border: 2px solid var(--lavender-border);
+  border-radius: 8px;
+  background: var(--lavender);
+}
+
+a {
+  color: #60427a;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  border: 2px solid var(--lavender-border);
+  border-radius: 8px;
+  background: var(--lavender);
+}
+
+form > label {
+  font-weight: 600;
+}
+
+input[type="text"],
+select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #b9a2c9;
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+}
+
+input:focus,
+select:focus {
+  outline: 2px solid #9a72b5;
+  outline-offset: 2px;
+}
+
+#champs_reponses {
+  display: grid;
+  gap: 12px;
+}
+
+#champs_reponses > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--lavender-border);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+#champs_reponses > div > label:first-child {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+#champs_reponses input[type="text"] {
+  flex: 1;
+  min-width: 160px;
+}
+
+button {
+  align-self: flex-start;
+  padding: 12px 20px;
+  border: 2px solid #b7a89c;
+  border-radius: 8px;
+  background: blanchedalmond;
+  font: 1rem "Courier New", Courier, monospace;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #ffe0ad;
+}
+
+@media (max-width: 480px) {
+  body {
+    width: 100%;
+    padding: 16px;
+  }
+
+  form {
+    padding: 18px;
+  }
+}

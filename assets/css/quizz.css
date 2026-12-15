@@ -1,0 +1,66 @@
+body {
+  min-height: 100vh;
+  width: 90%;
+  max-width: 600px;
+    margin: 20px auto;
+    padding: 20px;
+  box-sizing: border-box;
+  font-family: "Poppins", Arial, sans-serif;
+  color: var(--texte);
+  background:
+    radial-gradient(circle at 15% 10%, rgba(255, 107, 126, 0.12), transparent 24rem),
+    radial-gradient(circle at 85% 90%, rgba(255, 172, 51, 0.12), transparent 28rem),
+    #fffaf7;
+}
+
+button {
+    border-radius: 6px;
+    font-family: 'Courier New', Courier, monospace;
+    padding: .7rem 1.2rem;
+    background-color: blanchedalmond;
+}
+
+h1 {
+    color: grey;
+}
+
+p {
+    max-width: 600px;
+    margin: 20px auto;
+    padding: 20px;
+    border: 2px solid #d3b5e5;
+    border-radius: 8px;
+    background-color: #f0e6fa;
+}
+ section {
+    max-width: 600px;
+    margin: 20px auto;
+    padding: 20px;
+    border: 2px solid #d3b5e5;
+    border-radius: 8px;
+    background-color: #f0e6fa;
+     box-sizing: border-box;
+ }
+
+ section h2 {
+     margin: 0 0 16px;
+     padding: 0;
+     border: 0;
+     background: none;
+ }
+
+ section ul {
+     margin: 0 0 16px;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+    list-style: none;
+ }
+
+ section li {
+    padding: 10px 12px;
+    border: 1px solid rgba(211, 181, 229, 0.8);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.8);
+    box-shadow: 0 2px 4px rgba(70, 50, 80, 0.08);
+}

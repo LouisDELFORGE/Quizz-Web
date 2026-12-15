@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Document</title>
+    <link rel="stylesheet" href="./assets/css/création_quizz.css" />
 </head>
 <body>
 <h1>Créer votre question</h1>
@@ -28,10 +29,8 @@
     </select>
 
     <div id="champs_reponses"></div>
-    
     <button type="submit">Créer la question</button>
 </form>
-</section>
 
 <script>
     const selectNombre = document.getElementById("nombre_reponses");
@@ -39,9 +38,11 @@
 
     selectNombre.addEventListener("change", function () {
         const nombre = Number(this.value);
-        champsReponses.innerHTML = ""; 
+        champsReponses.innerHTML = "";
 
         for (let i = 1; i <= nombre; i++) {
+            const bloc = document.createElement("div");
+
             const label = document.createElement("label");
             label.htmlFor = "reponse_" + i;
             label.textContent = "Reponse " + i;
@@ -53,7 +54,19 @@
             input.maxLength = 100;
             input.required = true;
 
-            champsReponses.append(label, input);
+            // Case à cocher "bonne réponse"
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.id = "bonne_" + i;
+            checkbox.name = "bonnes[]";
+            checkbox.value = i - 1; // index de la réponse (0, 1, 2...)
+
+            const labelCheck = document.createElement("label");
+            labelCheck.htmlFor = "bonne_" + i;
+            labelCheck.textContent = " Bonne réponse";
+
+            bloc.append(label, input, checkbox, labelCheck);
+            champsReponses.append(bloc);
         }
     });
 </script>
