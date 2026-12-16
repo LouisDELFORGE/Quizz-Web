@@ -18,7 +18,7 @@ if ($email != '' && $password != '') {
         session_start();
         $_SESSION['id'] = $user['id_utilisateur'];
         $_SESSION['name'] = $user['username'];
-        header("Location: ../../index.html");
+        header("Location: ../../index.php");
         exit;
     }
 echo "existe pas";
