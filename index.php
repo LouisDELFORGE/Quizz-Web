@@ -21,6 +21,10 @@
       <section class="case1">
         <h1>QUIZZEO</h1>
       </section>
+        <section class="case2">
+          <h2>Accedez à vos quizz</h2>
+      <p><a href="./Scripts/acces_quizz.php">acces a vos quizz </a></p>
+    </section>
     </main>
     <script src="./Scripts/checklogin.js"></script>
   </body>
