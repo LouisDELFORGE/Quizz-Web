@@ -9,8 +9,9 @@
   <body>
     <header>
       <ul>
-        <li><a href="./login.html">CONNEXION</a></li>
-        <li><a href="./register.html">CREER UN COMPTE</a></li>
+        
+        <li id="login"><a href="./login.html">CONNEXION</a></li>
+        <li id="register"><a href="./register.html">CREER UN COMPTE</a></li>
         <a href="./index.php">
           <img src="assets/image/logo.png" alt="Logo" />
         </a>
@@ -21,5 +22,6 @@
         <h1>QUIZZEO</h1>
       </section>
     </main>
+    <script src="./Scripts/checklogin.js"></script>
   </body>
 </html>
