@@ -245,9 +245,19 @@ if (isset($_GET['id_quizz'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Vos quiz</title>
-    <link rel="stylesheet" href="./assets/css/quizz.css">
+    <link rel="stylesheet" href="./assets/css/accueil.css">
 </head>
 <body>
+<header>
+    <ul>
+        <li id="login"><a href="./login.html">CONNEXION</a></li>
+        <li id="register"><a href="./register.html">CREER UN COMPTE</a></li>
+        <a href="./index.php">
+            <img src="assets/image/logo.png" alt="Logo">
+        </a>
+    </ul>
+</header>
+<main class="quiz-page">
 <?php if ($quiz === null): ?>
     <h1>Vos quiz</h1>
     <form method="post" action="quizz.php">
@@ -262,14 +272,16 @@ if (isset($_GET['id_quizz'])) {
     <?php else: ?>
         <h2>Vos quiz existants</h2>
         <?php foreach ($quizzes as $ownedQuiz): ?>
-            <p>
+            <p class="quiz-list-item">
                 <strong><?= htmlspecialchars($ownedQuiz['titre'], ENT_QUOTES, 'UTF-8') ?></strong>
-                <span>Status: <?= htmlspecialchars($ownedQuiz['statut'], ENT_QUOTES, 'UTF-8') ?></span>
-                <a class="quiz-button" href="quizz.php?id_quizz=<?= (int) $ownedQuiz['id_quizz'] ?>">Edit</a>
-                <a class="quiz-button" href="resultats_quizz.php?id_quizz=<?= (int) $ownedQuiz['id_quizz'] ?>">Answers &amp; scores</a>
-                <button type="submit" form="delete-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>">Delete</button>
+                <span class="quiz-status<?= $ownedQuiz['statut'] === 'pending' ? ' quiz-status-pending' : '' ?>">
+                    Status: <?= htmlspecialchars($ownedQuiz['statut'], ENT_QUOTES, 'UTF-8') ?>
+                </span>
+                <a class="quiz-button" href="quizz.php?id_quizz=<?= (int) $ownedQuiz['id_quizz'] ?>">Modifier</a>
+                <a class="quiz-button" href="resultats_quizz.php?id_quizz=<?= (int) $ownedQuiz['id_quizz'] ?>">Réponses</a>
+                <button type="submit" form="delete-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>">Supprimer</button>
                 <?php if ($ownedQuiz['statut'] === 'pending'): ?>
-                    <button type="submit" form="start-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>">START</button>
+                    <button type="submit" form="start-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>">Commencer</button>
                 <?php elseif ($ownedQuiz['statut'] === 'started'): ?>
                     <button type="submit" form="stop-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>">Stop quiz</button>
                     <label class="share-link-label" for="share-link-<?= (int) $ownedQuiz['id_quizz'] ?>">Answer link</label>
@@ -299,7 +311,7 @@ if (isset($_GET['id_quizz'])) {
         <?php endforeach; ?>
     <?php endif; ?>
 <?php else: ?>
-    <h1><?= htmlspecialchars($quiz['titre'], ENT_QUOTES, 'UTF-8') ?></h1>
+    <h1 class="quiz-title"><?= htmlspecialchars($quiz['titre'], ENT_QUOTES, 'UTF-8') ?></h1>
     <p><a href="quizz.php">Retour à vos quiz</a></p>
 
     <form method="post" action="quizz.php">
@@ -342,6 +354,7 @@ if (isset($_GET['id_quizz'])) {
         <?php endforeach; ?>
     <?php endif; ?>
 <?php endif; ?>
+</main>
 <script>
 document.querySelectorAll('.copy-link-button').forEach(function (button) {
     button.addEventListener('click', function () {
@@ -359,5 +372,6 @@ document.querySelectorAll('.copy-link-button').forEach(function (button) {
     });
 });
 </script>
+<script src="./Scripts/checklogin.js"></script>
 </body>
 </html>
