@@ -19,6 +19,16 @@ requireOwnedQuiz($db, $quizId, $userId);
     <link rel="stylesheet" href="./assets/css/création_quizz.css" />
 </head>
 <body>
+<header>
+    <ul>
+        <li id="login"><a href="./login.html">CONNEXION</a></li>
+        <li id="register"><a href="./register.html">CREER UN COMPTE</a></li>
+        <a href="./index.php">
+            <img src="assets/image/logo.png" alt="Logo">
+        </a>
+    </ul>
+</header>
+<main class="question-page">
 <h1>Créer votre question</h1>
 <p><a href="quizz.php?id_quizz=<?= (int) $quizId ?>">Retour au quiz</a></p>
 <form method="post" action="quizz.php">
@@ -45,6 +55,7 @@ requireOwnedQuiz($db, $quizId, $userId);
     <div id="champs_reponses"></div>
     <button type="submit">Créer la question</button>
 </form>
+</main>
 
 <script>
     const selectNombre = document.getElementById("nombre_reponses");
@@ -84,6 +95,7 @@ requireOwnedQuiz($db, $quizId, $userId);
         }
     });
 </script>
+<script src="./Scripts/checklogin.js"></script>
 
 </body>
 </html>
