@@ -1,98 +1,214 @@
-
 <?php
 require_once __DIR__ . '/Scripts/database.php';
-session_start();
+require_once __DIR__ . '/Scripts/auth.php';
 
-$idQuizz = $db->query('SELECT id_quizz FROM quizz ORDER BY id_quizz LIMIT 1')->fetchColumn();
-if ($idQuizz === false) {
-    $idUtilisateur = $db->query(
-        'SELECT id_utilisateur FROM utilisateur ORDER BY id_utilisateur LIMIT 1'
-    )->fetchColumn();
-
-    if ($idUtilisateur !== false) {
-        $stmt = $db->prepare(
-            'INSERT INTO quizz (statut, titre, date_creation, id_utilisateur)
-             VALUES (:statut, :titre, :date_creation, :id_utilisateur)'
-        );
-        $stmt->execute([
-            'statut' => 'actif',
-            'titre' => 'Mon quiz',
-            'date_creation' => date('Y-m-d H:i:s'),
-            'id_utilisateur' => $idUtilisateur,
-        ]);
-        $idQuizz = (int) $db->lastInsertId();
-    }
-}
+$userId = requireAuthenticatedUser();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $questionEnvoyee = $_POST['question'] ?? null;
-    $reponsesEnvoyees = $_POST['reponses'] ?? null;
-    $bonnesReponses = $_POST['bonnes'] ?? null;
+    $action = $_POST['action'] ?? '';
 
-    if (!is_string($questionEnvoyee) || trim($questionEnvoyee) === '') {
-        http_response_code(400);
-        exit('La question est requise.');
+    if ($action === 'create_quizz') {
+        $titre = trim((string) ($_POST['titre'] ?? ''));
+        if ($titre === '') {
+            http_response_code(400);
+            exit('Le titre du quiz est requis.');
+        }
+
+        $stmt = $db->prepare(
+            'INSERT INTO quizz (statut, titre, date_creation, public_token, id_utilisateur)
+             VALUES (:statut, :titre, :date_creation, :public_token, :id_utilisateur)'
+        );
+        $stmt->execute([
+            'statut' => 'pending',
+            'titre' => $titre,
+            'date_creation' => date('Y-m-d H:i:s'),
+            'public_token' => bin2hex(random_bytes(32)),
+            'id_utilisateur' => $userId,
+        ]);
+        header('Location: quizz.php?id_quizz=' . (int) $db->lastInsertId());
+        exit;
     }
 
-    if (!is_array($reponsesEnvoyees) || count($reponsesEnvoyees) < 1 || count($reponsesEnvoyees) > 4) {
-        http_response_code(400);
-        exit('Entre une et quatre réponses sont requises.');
+    if (in_array($action, ['start_quizz', 'stop_quizz'], true)) {
+        $quizId = filter_var($_POST['id_quizz'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($quizId === false) {
+            http_response_code(400);
+            exit('Identifiant de quiz invalide.');
+        }
+        requireOwnedQuiz($db, $quizId, $userId);
+
+        $fromStatus = $action === 'start_quizz' ? 'pending' : 'started';
+        $toStatus = $action === 'start_quizz' ? 'started' : 'finished';
+        if ($action === 'start_quizz') {
+            $stmt = $db->prepare(
+                'SELECT COUNT(*)
+                 FROM question q
+                 WHERE q.id_quizz = :id_quizz
+                   AND (
+                       NOT EXISTS (SELECT 1 FROM reponse r WHERE r.id_question = q.id_question)
+                       OR NOT EXISTS (
+                           SELECT 1 FROM reponse r
+                           WHERE r.id_question = q.id_question AND r.est_correcte = 1
+                       )
+                   )'
+            );
+            $stmt->execute(['id_quizz' => $quizId]);
+            $invalidQuestionCount = (int) $stmt->fetchColumn();
+
+            $stmt = $db->prepare('SELECT COUNT(*) FROM question WHERE id_quizz = :id_quizz');
+            $stmt->execute(['id_quizz' => $quizId]);
+            if ((int) $stmt->fetchColumn() === 0 || $invalidQuestionCount > 0) {
+                http_response_code(400);
+                exit('Ajoute au moins une question et une bonne réponse par question avant de commencer.');
+            }
+        }
+
+        $stmt = $db->prepare(
+            'UPDATE quizz SET statut = :new_status
+             WHERE id_quizz = :id_quizz
+               AND id_utilisateur = :id_utilisateur
+               AND statut = :old_status'
+        );
+        $stmt->execute([
+            'new_status' => $toStatus,
+            'id_quizz' => $quizId,
+            'id_utilisateur' => $userId,
+            'old_status' => $fromStatus,
+        ]);
+        if ($stmt->rowCount() !== 1) {
+            http_response_code(409);
+            exit('Le statut du quiz a changé. Recharge la page et réessaie.');
+        }
+
+        header('Location: quizz.php');
+        exit;
     }
 
-    if (!is_array($bonnesReponses) || $bonnesReponses === []) {
+    $quizId = filter_var($_POST['id_quizz'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($quizId === false) {
+        http_response_code(400);
+        exit('Identifiant de quiz invalide.');
+    }
+    requireOwnedQuiz($db, $quizId, $userId);
+
+    if ($action === 'delete_quizz') {
+        $db->beginTransaction();
+        try {
+            $stmt = $db->prepare(
+                'DELETE FROM reponse_tentative
+                 WHERE id_tentative IN (
+                     SELECT id_tentative FROM tentative WHERE id_quizz = :id_quizz
+                 )'
+            );
+            $stmt->execute(['id_quizz' => $quizId]);
+
+            $stmt = $db->prepare('DELETE FROM tentative WHERE id_quizz = :id_quizz');
+            $stmt->execute(['id_quizz' => $quizId]);
+
+            $stmt = $db->prepare('DELETE FROM admin_quizz WHERE id_quizz = :id_quizz');
+            $stmt->execute(['id_quizz' => $quizId]);
+
+            $stmt = $db->prepare(
+                'DELETE FROM reponse
+                 WHERE id_question IN (SELECT id_question FROM question WHERE id_quizz = :id_quizz)'
+            );
+            $stmt->execute(['id_quizz' => $quizId]);
+
+            $stmt = $db->prepare('DELETE FROM question WHERE id_quizz = :id_quizz');
+            $stmt->execute(['id_quizz' => $quizId]);
+
+            $stmt = $db->prepare(
+                'DELETE FROM quizz WHERE id_quizz = :id_quizz AND id_utilisateur = :id_utilisateur'
+            );
+            $stmt->execute(['id_quizz' => $quizId, 'id_utilisateur' => $userId]);
+            $db->commit();
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $exception;
+        }
+
+        header('Location: quizz.php');
+        exit;
+    }
+
+    if ($action === 'update_title') {
+        $stmt = $db->prepare('SELECT statut FROM quizz WHERE id_quizz = :id_quizz');
+        $stmt->execute(['id_quizz' => $quizId]);
+        if ($stmt->fetchColumn() !== 'pending') {
+            http_response_code(409);
+            exit('Seuls les quiz en attente peuvent être modifiés.');
+        }
+        $titre = trim((string) ($_POST['titre'] ?? ''));
+        if ($titre === '') {
+            http_response_code(400);
+            exit('Le titre du quiz est requis.');
+        }
+        $stmt = $db->prepare(
+            'UPDATE quizz SET titre = :titre
+             WHERE id_quizz = :id_quizz AND id_utilisateur = :id_utilisateur'
+        );
+        $stmt->execute(['titre' => $titre, 'id_quizz' => $quizId, 'id_utilisateur' => $userId]);
+        header('Location: quizz.php?id_quizz=' . $quizId);
+        exit;
+    }
+
+    if ($action !== 'add_question') {
+        http_response_code(400);
+        exit('Action invalide.');
+    }
+
+    $stmt = $db->prepare('SELECT statut FROM quizz WHERE id_quizz = :id_quizz');
+    $stmt->execute(['id_quizz' => $quizId]);
+    if ($stmt->fetchColumn() !== 'pending') {
+        http_response_code(409);
+        exit('Seuls les quiz en attente peuvent être modifiés.');
+    }
+
+    $question = trim((string) ($_POST['question'] ?? ''));
+    $answers = $_POST['reponses'] ?? null;
+    $correct = $_POST['bonnes'] ?? null;
+    if ($question === '' || !is_array($answers) || count($answers) < 1 || count($answers) > 4) {
+        http_response_code(400);
+        exit('Une question et une à quatre réponses sont requises.');
+    }
+    if (!is_array($correct) || $correct === []) {
         http_response_code(400);
         exit('Coche au moins une bonne réponse.');
     }
 
-    $reponsesEnvoyees = array_values($reponsesEnvoyees);
-    foreach ($reponsesEnvoyees as $index => $reponse) {
-        if (!is_string($reponse) || trim($reponse) === '') {
+    $answers = array_values($answers);
+    foreach ($answers as $answer) {
+        if (!is_string($answer) || trim($answer) === '') {
             http_response_code(400);
             exit('Chaque réponse doit être renseignée.');
         }
-        $reponsesEnvoyees[$index] = trim($reponse);
     }
-
-    foreach ($bonnesReponses as $bonneReponse) {
-        if (
-            !is_string($bonneReponse)
-            || !ctype_digit($bonneReponse)
-            || !array_key_exists((int) $bonneReponse, $reponsesEnvoyees)
-        ) {
+    foreach ($correct as $index) {
+        if (!is_string($index) || !ctype_digit($index) || !array_key_exists((int) $index, $answers)) {
             http_response_code(400);
             exit('Sélection de bonne réponse invalide.');
         }
     }
 
-    if ($idQuizz === false) {
-        http_response_code(400);
-        exit('Aucun quiz n’existe dans la base de données.');
-    }
-
     $db->beginTransaction();
     try {
-        $stmt = $db->prepare(
-            'INSERT INTO question (enonce, id_quizz) VALUES (:enonce, :id_quizz)'
-        );
-        $stmt->execute([
-            'enonce' => trim($questionEnvoyee),
-            'id_quizz' => $idQuizz,
-        ]);
-        $idQuestion = (int) $db->lastInsertId();
+        $stmt = $db->prepare('INSERT INTO question (enonce, id_quizz) VALUES (:enonce, :id_quizz)');
+        $stmt->execute(['enonce' => $question, 'id_quizz' => $quizId]);
+        $questionId = (int) $db->lastInsertId();
 
-        $stmtReponse = $db->prepare(
+        $stmt = $db->prepare(
             'INSERT INTO reponse (texte, est_correcte, id_question)
              VALUES (:texte, :est_correcte, :id_question)'
         );
-
-        foreach ($reponsesEnvoyees as $index => $texte) {
-            $stmtReponse->execute([
-                'texte' => $texte,
-                'est_correcte' => in_array((string) $index, $bonnesReponses, true) ? 1 : 0,
-                'id_question' => $idQuestion,
+        foreach ($answers as $index => $answer) {
+            $stmt->execute([
+                'texte' => trim($answer),
+                'est_correcte' => in_array((string) $index, $correct, true) ? 1 : 0,
+                'id_question' => $questionId,
             ]);
         }
-
         $db->commit();
     } catch (Throwable $exception) {
         if ($db->inTransaction()) {
@@ -101,21 +217,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         throw $exception;
     }
 
-    header('Location: quizz.php');
+    header('Location: quizz.php?id_quizz=' . $quizId);
     exit;
 }
 
+$stmt = $db->prepare('SELECT id_quizz, titre, statut, public_token FROM quizz WHERE id_utilisateur = :id_utilisateur ORDER BY id_quizz DESC');
+$stmt->execute(['id_utilisateur' => $userId]);
+$quizzes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$quizId = filter_var($_GET['id_quizz'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$quiz = null;
 $questions = [];
-if ($idQuizz !== false) {
-    $stmt = $db->prepare(
-        'SELECT id_question, enonce FROM question WHERE id_quizz = :id_quizz ORDER BY id_question'
-    );
-    $stmt->execute(['id_quizz' => $idQuizz]);
+if (isset($_GET['id_quizz'])) {
+    if ($quizId === false) {
+        http_response_code(400);
+        exit('Identifiant de quiz invalide.');
+    }
+    $quiz = requireOwnedQuiz($db, $quizId, $userId);
+    $stmt = $db->prepare('SELECT id_question, enonce FROM question WHERE id_quizz = :id_quizz ORDER BY id_question');
+    $stmt->execute(['id_quizz' => $quizId]);
     $questions = $stmt->fetchAll(PDO::FETCH_ASSOC);
-}
-$questionsSession = $_SESSION['questions'] ?? [];
-if (!is_array($questionsSession)) {
-    $questionsSession = [];
 }
 ?>
 <!DOCTYPE html>
@@ -123,35 +244,93 @@ if (!is_array($questionsSession)) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Votre quizz</title>
-    <link rel="stylesheet" href="./assets/css/quizz.css" />
+    <title>Vos quiz</title>
+    <link rel="stylesheet" href="./assets/css/quizz.css">
 </head>
 <body>
-    <h1>Votre Quizz</h1>
-    <?php if ($idQuizz !== false): ?>
-        <form method="get" action="créer_question.php">
-            <button type="submit" class="add_question">Ajoutez une question</button>
-        </form>
+<?php if ($quiz === null): ?>
+    <h1>Vos quiz</h1>
+    <form method="post" action="quizz.php">
+        <input type="hidden" name="action" value="create_quizz">
+        <label for="titre">Titre du quiz</label>
+        <input type="text" id="titre" name="titre" maxlength="100" required>
+        <button type="submit">Créer un quiz</button>
+    </form>
+
+    <?php if ($quizzes === []): ?>
+        <p>Vous n'avez pas encore créé de quiz.</p>
     <?php else: ?>
-        <p>Aucun compte n’existe. <a href="register.html">Crée un compte</a> pour initialiser le quiz.</p>
+        <h2>Vos quiz existants</h2>
+        <?php foreach ($quizzes as $ownedQuiz): ?>
+            <p>
+                <strong><?= htmlspecialchars($ownedQuiz['titre'], ENT_QUOTES, 'UTF-8') ?></strong>
+                <span>Status: <?= htmlspecialchars($ownedQuiz['statut'], ENT_QUOTES, 'UTF-8') ?></span>
+                <a class="quiz-button" href="quizz.php?id_quizz=<?= (int) $ownedQuiz['id_quizz'] ?>">Edit</a>
+                <a class="quiz-button" href="resultats_quizz.php?id_quizz=<?= (int) $ownedQuiz['id_quizz'] ?>">Answers &amp; scores</a>
+                <button type="submit" form="delete-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>">Delete</button>
+                <?php if ($ownedQuiz['statut'] === 'pending'): ?>
+                    <button type="submit" form="start-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>">START</button>
+                <?php elseif ($ownedQuiz['statut'] === 'started'): ?>
+                    <button type="submit" form="stop-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>">Stop quiz</button>
+                    <label class="share-link-label" for="share-link-<?= (int) $ownedQuiz['id_quizz'] ?>">Answer link</label>
+                    <input class="share-link" id="share-link-<?= (int) $ownedQuiz['id_quizz'] ?>"
+                           type="text" readonly
+                           value="/prendre_quizz.php?token=<?= rawurlencode($ownedQuiz['public_token']) ?>">
+                    <button type="button" class="copy-link-button"
+                            data-link-input="share-link-<?= (int) $ownedQuiz['id_quizz'] ?>">Copy link</button>
+                <?php endif; ?>
+            </p>
+            <form hidden id="delete-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>" method="post" action="quizz.php"
+                  onsubmit="return confirm('Delete this quiz and all its answers?');">
+                <input type="hidden" name="action" value="delete_quizz">
+                <input type="hidden" name="id_quizz" value="<?= (int) $ownedQuiz['id_quizz'] ?>">
+            </form>
+            <?php if ($ownedQuiz['statut'] === 'pending'): ?>
+                <form hidden id="start-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>" method="post" action="quizz.php">
+                    <input type="hidden" name="action" value="start_quizz">
+                    <input type="hidden" name="id_quizz" value="<?= (int) $ownedQuiz['id_quizz'] ?>">
+                </form>
+            <?php elseif ($ownedQuiz['statut'] === 'started'): ?>
+                <form hidden id="stop-quiz-<?= (int) $ownedQuiz['id_quizz'] ?>" method="post" action="quizz.php">
+                    <input type="hidden" name="action" value="stop_quizz">
+                    <input type="hidden" name="id_quizz" value="<?= (int) $ownedQuiz['id_quizz'] ?>">
+                </form>
+            <?php endif; ?>
+        <?php endforeach; ?>
     <?php endif; ?>
-    <?php if ($questions === [] && $questionsSession === []): ?>
+<?php else: ?>
+    <h1><?= htmlspecialchars($quiz['titre'], ENT_QUOTES, 'UTF-8') ?></h1>
+    <p><a href="quizz.php">Retour à vos quiz</a></p>
+
+    <form method="post" action="quizz.php">
+        <input type="hidden" name="action" value="update_title">
+        <input type="hidden" name="id_quizz" value="<?= (int) $quizId ?>">
+        <label for="titre">Modifier le titre</label>
+        <input type="text" id="titre" name="titre" maxlength="100"
+               value="<?= htmlspecialchars($quiz['titre'], ENT_QUOTES, 'UTF-8') ?>" required>
+        <button type="submit">Enregistrer le titre</button>
+    </form>
+
+    <form method="get" action="créer_question.php">
+        <input type="hidden" name="id_quizz" value="<?= (int) $quizId ?>">
+        <button type="submit">Ajouter une question</button>
+    </form>
+
+    <?php if ($questions === []): ?>
         <p>Aucune question pour le moment.</p>
     <?php else: ?>
         <?php foreach ($questions as $question): ?>
             <section>
                 <h2><?= htmlspecialchars($question['enonce'], ENT_QUOTES, 'UTF-8') ?></h2>
                 <?php
-                $stmt = $db->prepare(
-                    'SELECT texte FROM reponse WHERE id_question = :id_question ORDER BY id_reponse'
-                );
+                $stmt = $db->prepare('SELECT texte FROM reponse WHERE id_question = :id_question ORDER BY id_reponse');
                 $stmt->execute(['id_question' => $question['id_question']]);
-                $reponses = $stmt->fetchAll(PDO::FETCH_COLUMN);
+                $answers = $stmt->fetchAll(PDO::FETCH_COLUMN);
                 ?>
-                <?php if ($reponses !== []): ?>
+                <?php if ($answers !== []): ?>
                     <ul>
-                        <?php foreach ($reponses as $reponse): ?>
-                            <li><?= htmlspecialchars($reponse, ENT_QUOTES, 'UTF-8') ?></li>
+                        <?php foreach ($answers as $answer): ?>
+                            <li><?= htmlspecialchars($answer, ENT_QUOTES, 'UTF-8') ?></li>
                         <?php endforeach; ?>
                     </ul>
                 <?php endif; ?>
@@ -161,33 +340,24 @@ if (!is_array($questionsSession)) {
                 </form>
             </section>
         <?php endforeach; ?>
-        <?php foreach ($questionsSession as $idQuestionSession => $questionSession): ?>
-            <?php if (!is_array($questionSession) || !is_string($questionSession['enonce'] ?? null) || !is_array($questionSession['reponses'] ?? null)) {
-                continue;
-            } ?>
-            <section>
-                <h2><?= htmlspecialchars($questionSession['enonce'], ENT_QUOTES, 'UTF-8') ?></h2>
-                <?php if ($questionSession['reponses'] !== []): ?>
-                    <ul>
-                        <?php foreach ($questionSession['reponses'] as $reponseSession): ?>
-                            <?php if (is_string($reponseSession)): ?>
-                                <li><?= htmlspecialchars($reponseSession, ENT_QUOTES, 'UTF-8') ?></li>
-                            <?php endif; ?>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
-                <form action="supprimer.php" method="post" onsubmit="return confirm('Supprimer cette question ?');">
-                    <input type="hidden" name="id_question_session" value="<?= htmlspecialchars((string) $idQuestionSession, ENT_QUOTES, 'UTF-8') ?>">
-                    <button type="submit">Supprimer</button>
-                </form>
-            </section>
-        <?php endforeach; ?>
     <?php endif; ?>
-</body>
-<style> 
-body { 
-    
-}
+<?php endif; ?>
+<script>
+document.querySelectorAll('.copy-link-button').forEach(function (button) {
+    button.addEventListener('click', function () {
+        var input = document.getElementById(button.dataset.linkInput);
+        var link = window.location.origin + input.value;
 
-</style>
+        navigator.clipboard.writeText(link).then(function () {
+            button.textContent = 'Copied';
+            setTimeout(function () { button.textContent = 'Copy link'; }, 1500);
+        }).catch(function () {
+            input.value = link;
+            input.focus();
+            input.select();
+        });
+    });
+});
+</script>
+</body>
 </html>

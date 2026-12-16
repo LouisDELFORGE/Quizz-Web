@@ -17,11 +17,16 @@
       </ul>
     </header>
     <form action="./Scripts/login.php" method="POST">
+      <input type="hidden" id="redirect" name="redirect" value="" />
       <label for="email">Adresse Mail</label>
       <input type="email" id="email" name="email" required /><br />
       <label for="password">Mot de Passe</label>
       <input type="text" id="password" name="password" required /><br />
       <button type="submit" name="envoyer" value="1">Se connecter</button>
     </form>
+    <script>
+      document.getElementById("redirect").value =
+        new URLSearchParams(window.location.search).get("redirect") || "";
+    </script>
   </body>
 </html>

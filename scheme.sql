@@ -11,9 +11,10 @@ CREATE TABLE utilisateur (
 
 CREATE TABLE quizz (
     id_quizz INTEGER PRIMARY KEY AUTOINCREMENT,
-    statut VARCHAR(50) NOT NULL,
+    statut VARCHAR(50) NOT NULL CHECK (statut IN ('pending', 'started', 'finished')),
     titre VARCHAR(100) NOT NULL,
     date_creation DATETIME NOT NULL,
+    public_token VARCHAR(64) NOT NULL UNIQUE,
     id_utilisateur INTEGER NOT NULL,
     FOREIGN KEY (id_utilisateur)
         REFERENCES utilisateur(id_utilisateur)
@@ -40,6 +41,7 @@ CREATE TABLE reponse (
 CREATE TABLE tentative (
     id_tentative INTEGER PRIMARY KEY AUTOINCREMENT,
     score INTEGER,
+    score_total INTEGER NOT NULL,
     date_passage DATETIME,
     id_quizz INTEGER NOT NULL,
     id_utilisateur INTEGER NOT NULL,
@@ -47,6 +49,19 @@ CREATE TABLE tentative (
         REFERENCES quizz(id_quizz),
     FOREIGN KEY (id_utilisateur)
         REFERENCES utilisateur(id_utilisateur)
+);
+
+CREATE TABLE reponse_tentative (
+    id_tentative INTEGER NOT NULL,
+    id_question INTEGER NOT NULL,
+    id_reponse INTEGER NOT NULL,
+    PRIMARY KEY (id_tentative, id_question, id_reponse),
+    FOREIGN KEY (id_tentative)
+        REFERENCES tentative(id_tentative),
+    FOREIGN KEY (id_question)
+        REFERENCES question(id_question),
+    FOREIGN KEY (id_reponse)
+        REFERENCES reponse(id_reponse)
 );
 
 CREATE TABLE admin_quizz (

@@ -1,23 +1,13 @@
 <?php
 require_once __DIR__ . '/Scripts/database.php';
-session_start();
+require_once __DIR__ . '/Scripts/auth.php';
+
+$userId = requireAuthenticatedUser();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     header('Allow: POST');
     exit('Méthode non autorisée.');
-}
-
-$idQuestionSession = $_POST['id_question_session'] ?? null;
-if (is_string($idQuestionSession) && $idQuestionSession !== '') {
-    if (!isset($_SESSION['questions'][$idQuestionSession])) {
-        http_response_code(404);
-        exit('Question introuvable.');
-    }
-
-    unset($_SESSION['questions'][$idQuestionSession]);
-    header('Location: quizz.php');
-    exit;
 }
 
 $idQuestion = filter_var(
@@ -31,7 +21,29 @@ if ($idQuestion === false) {
     exit('Identifiant de question invalide.');
 }
 
+$stmt = $db->prepare(
+    'SELECT q.id_quizz
+     FROM question question
+     JOIN quizz q ON q.id_quizz = question.id_quizz
+     WHERE question.id_question = :id_question
+       AND q.id_utilisateur = :id_utilisateur
+       AND q.statut = \'pending\''
+);
+$stmt->execute(['id_question' => $idQuestion, 'id_utilisateur' => $userId]);
+$row = $stmt->fetch(PDO::FETCH_ASSOC);
+if ($row === false) {
+    http_response_code(404);
+    exit('Question introuvable ou son quiz ne peut plus être modifié.');
+}
+$quizId = (int) $row['id_quizz'];
+
 $db->beginTransaction();
+
+$stmt = $db->prepare(
+    'DELETE FROM reponse_tentative
+     WHERE id_question = :id_question'
+);
+$stmt->execute(['id_question' => $idQuestion]);
 
 $stmt = $db->prepare('DELETE FROM reponse WHERE id_question = :id_question');
 $stmt->execute(['id_question' => $idQuestion]);
@@ -41,5 +53,5 @@ $stmt->execute(['id_question' => $idQuestion]);
 
 $db->commit();
 
-header('Location: quizz.php');
+header('Location: quizz.php?id_quizz=' . $quizId);
 exit;

@@ -13,6 +13,10 @@ body {
     #fffaf7;
 }
 
+form[hidden] {
+  display: none;
+}
+
 button {
     border-radius: 6px;
     font-family: 'Courier New', Courier, monospace;
@@ -63,4 +67,45 @@ p {
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.8);
     box-shadow: 0 2px 4px rgba(70, 50, 80, 0.08);
+}
+
+.quiz-button {
+    display: inline-block;
+    margin: 4px;
+    padding: 10px 14px;
+    border: 2px solid #b7a89c;
+    border-radius: 8px;
+    background: blanchedalmond;
+    color: #222;
+    text-decoration: none;
+}
+
+.quiz-button:hover {
+    background: #ffe0ad;
+}
+
+fieldset {
+    display: grid;
+    gap: 10px;
+    margin: 16px 0;
+    border: 1px solid #d3b5e5;
+    border-radius: 6px;
+}
+
+.share-link-label {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+.share-link {
+  width: calc(100% - 130px);
+  min-width: 240px;
+  margin-top: 6px;
+  padding: 8px;
+}
+
+.copy-link-button {
+  margin-left: 6px;
 }

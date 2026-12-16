@@ -18,9 +18,25 @@ if ($email != '' && $password != '') {
         session_start();
         $_SESSION['id'] = $user['id_utilisateur'];
         $_SESSION['name'] = $user['username'];
-        header("Location: ../../index.php");
+        $redirect = $_POST['redirect'] ?? '';
+        if (
+            is_string($redirect)
+            && str_starts_with($redirect, '/')
+            && !str_starts_with($redirect, '//')
+            && !str_contains($redirect, '\\')
+            && !str_contains($redirect, "\r")
+            && !str_contains($redirect, "\n")
+        ) {
+            header('Location: ' . $redirect);
+        } else {
+            header('Location: /index.php');
+        }
+        exit;
+    } else{
+        $redirect = $_POST['redirect'] ?? '';
+        $query = is_string($redirect) ? '?redirect=' . rawurlencode($redirect) : '';
+        header('Location: /login.html' . $query);
         exit;
     }
-echo "existe pas";
 }
 ?>

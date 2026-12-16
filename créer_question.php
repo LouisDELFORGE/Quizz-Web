@@ -1,5 +1,17 @@
+<?php
+require_once __DIR__ . '/Scripts/database.php';
+require_once __DIR__ . '/Scripts/auth.php';
+
+$userId = requireAuthenticatedUser();
+$quizId = filter_var($_GET['id_quizz'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+if ($quizId === false) {
+    http_response_code(400);
+    exit('Identifiant de quiz invalide.');
+}
+requireOwnedQuiz($db, $quizId, $userId);
+?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,8 +20,10 @@
 </head>
 <body>
 <h1>Créer votre question</h1>
-<p><a href="quizz.php">Retour au quizz </a></p>
+<p><a href="quizz.php?id_quizz=<?= (int) $quizId ?>">Retour au quiz</a></p>
 <form method="post" action="quizz.php">
+    <input type="hidden" name="action" value="add_question">
+    <input type="hidden" name="id_quizz" value="<?= (int) $quizId ?>">
     <label for="question">votre question</label>
     <input
         type="text"
