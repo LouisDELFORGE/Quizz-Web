@@ -205,15 +205,18 @@ if (is_array($_SESSION['last_quiz_result'] ?? null)
     <link rel="stylesheet" href="./assets/css/quizz.css">
 </head>
 <body>
-    <h1><?= htmlspecialchars($quiz['titre'], ENT_QUOTES, 'UTF-8') ?></h1>
-    <p><a href="quizz.php">Retour aux quiz</a></p>
-    <?php if ($result !== null): ?>
-        <p>Ton score : <?= (int) $result['score'] ?> / <?= (int) $result['score_total'] ?>. Ta tentative a été enregistrée.</p>
-    <?php endif; ?>
+    <main class="take-quiz-page">
+        <div class="take-quiz-container">
+            <h1><?= htmlspecialchars($quiz['titre'], ENT_QUOTES, 'UTF-8') ?></h1>
 
-    <?php if ($alreadyTaken): ?>
-        <p>Tu as déjà répondu à ce quiz. Tu ne peux pas le recommencer.</p>
-    <?php elseif ($quiz['statut'] === 'pending'): ?>
+            <?php if ($result !== null): ?>
+                <p class="quiz-result">
+                    Ton score : <strong><?= (int) $result['score'] ?> / <?= (int) $result['score_total'] ?></strong>.
+                    Ta tentative a été enregistrée.
+                </p>
+            <?php endif; ?>
+
+    <?php if ($quiz['statut'] === 'pending'): ?>
         <p>Ce quiz n'a pas encore commencé.</p>
     <?php elseif ($quiz['statut'] === 'finished'): ?>
         <p>Ce quiz est terminé et n'accepte plus de réponses.</p>
