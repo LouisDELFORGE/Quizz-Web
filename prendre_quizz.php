@@ -168,35 +168,48 @@ if (is_array($_SESSION['last_quiz_result'] ?? null)
     <link rel="stylesheet" href="./assets/css/quizz.css">
 </head>
 <body>
-    <h1><?= htmlspecialchars($quiz['titre'], ENT_QUOTES, 'UTF-8') ?></h1>
-    <p><a href="quizz.php">Retour aux quiz</a></p>
-    <?php if ($result !== null): ?>
-        <p>Ton score : <?= (int) $result['score'] ?> / <?= (int) $result['score_total'] ?>. Ta tentative a été enregistrée.</p>
-    <?php endif; ?>
+    <main class="take-quiz-page">
+        <div class="take-quiz-container">
+            <h1><?= htmlspecialchars($quiz['titre'], ENT_QUOTES, 'UTF-8') ?></h1>
 
-    <?php if ($quiz['statut'] === 'pending'): ?>
-        <p>Ce quiz n'a pas encore commencé.</p>
-    <?php elseif ($quiz['statut'] === 'finished'): ?>
-        <p>Ce quiz est terminé et n'accepte plus de réponses.</p>
-    <?php elseif ($questions === []): ?>
-        <p>Ce quiz ne contient pas encore de questions.</p>
-    <?php else: ?>
-        <form method="post" action="prendre_quizz.php?token=<?= rawurlencode($token) ?>">
-            <input type="hidden" name="token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
-            <?php foreach ($questions as $questionId => $question): ?>
-                <fieldset>
-                    <legend><?= htmlspecialchars($question['enonce'], ENT_QUOTES, 'UTF-8') ?></legend>
-                    <?php foreach ($question['reponses'] as $answerId => $answerText): ?>
-                        <label>
-                            <input type="checkbox" name="answers[<?= $questionId ?>][]"
-                                   value="<?= $answerId ?>">
-                            <?= htmlspecialchars($answerText, ENT_QUOTES, 'UTF-8') ?>
-                        </label>
+            <?php if ($result !== null): ?>
+                <p class="quiz-result">
+                    Ton score : <strong><?= (int) $result['score'] ?> / <?= (int) $result['score_total'] ?></strong>.
+                    Ta tentative a été enregistrée.
+                </p>
+            <?php endif; ?>
+
+            <?php if ($quiz['statut'] === 'pending'): ?>
+                <p class="quiz-state">Ce quiz n'a pas encore commencé.</p>
+            <?php elseif ($quiz['statut'] === 'finished'): ?>
+                <p class="quiz-state">Ce quiz est terminé et n'accepte plus de réponses.</p>
+            <?php elseif ($questions === []): ?>
+                <p class="quiz-state">Ce quiz ne contient pas encore de questions.</p>
+            <?php else: ?>
+                <form class="take-quiz-form" method="post" action="prendre_quizz.php?token=<?= rawurlencode($token) ?>">
+                    <input type="hidden" name="token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
+                    <?php $questionNumber = 1; ?>
+                    <?php foreach ($questions as $questionId => $question): ?>
+                        <fieldset class="take-quiz-question">
+                            <legend>
+                                <span>Question <?= $questionNumber ?></span>
+                                <?= htmlspecialchars($question['enonce'], ENT_QUOTES, 'UTF-8') ?>
+                            </legend>
+                            <?php foreach ($question['reponses'] as $answerId => $answerText): ?>
+                                <label class="take-quiz-answer">
+                                    <input type="checkbox" name="answers[<?= $questionId ?>][]"
+                                           value="<?= $answerId ?>">
+                                    <span><?= htmlspecialchars($answerText, ENT_QUOTES, 'UTF-8') ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </fieldset>
+                        <?php $questionNumber++; ?>
                     <?php endforeach; ?>
-                </fieldset>
-            <?php endforeach; ?>
-            <button type="submit">Valider mes réponses</button>
-        </form>
-    <?php endif; ?>
+                    <button type="submit">Valider mes réponses</button>
+                </form>
+            <?php endif; ?>
+            <p class="take-quiz-back"><a href="quizz.php">Retour aux quiz</a></p>
+        </div>
+    </main>
 </body>
 </html>
