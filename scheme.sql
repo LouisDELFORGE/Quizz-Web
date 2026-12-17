@@ -6,7 +6,7 @@ CREATE TABLE utilisateur (
     username VARCHAR(50) NOT NULL,
     email VARCHAR(50) NOT NULL UNIQUE,
     mot_de_passe VARCHAR(255) NOT NULL,
-    role VARCHAR(50)
+    role VARCHAR(50) NOT NULL CHECK (role IN ('user', 'school', 'entreprise', 'admin'))
 );
 
 CREATE TABLE quizz (
@@ -45,6 +45,16 @@ CREATE TABLE tentative (
     date_passage DATETIME,
     id_quizz INTEGER NOT NULL,
     id_utilisateur INTEGER NOT NULL,
+    FOREIGN KEY (id_quizz)
+        REFERENCES quizz(id_quizz),
+    FOREIGN KEY (id_utilisateur)
+        REFERENCES utilisateur(id_utilisateur)
+);
+
+CREATE TABLE participation_quizz (
+    id_quizz INTEGER NOT NULL,
+    id_utilisateur INTEGER NOT NULL,
+    PRIMARY KEY (id_quizz, id_utilisateur),
     FOREIGN KEY (id_quizz)
         REFERENCES quizz(id_quizz),
     FOREIGN KEY (id_utilisateur)

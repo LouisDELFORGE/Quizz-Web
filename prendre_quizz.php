@@ -2,49 +2,8 @@
 require_once __DIR__ . '/Scripts/database.php';
 require_once __DIR__ . '/Scripts/auth.php';
 
-$userId = requireAuthenticatedUser();
-$token = $_POST['token'] ?? $_GET['token'] ?? null;
-if (!is_string($token) || preg_match('/\A[a-f0-9]{64}\z/D', $token) !== 1) {
-    http_response_code(400);
-    exit('Lien de quiz invalide.');
-}
-
-$stmt = $db->prepare('SELECT id_quizz, titre, statut FROM quizz WHERE public_token = :token');
-$stmt->execute(['token' => $token]);
-$quiz = $stmt->fetch(PDO::FETCH_ASSOC);
-if ($quiz === false) {
-    http_response_code(404);
-    exit('Quiz introuvable.');
-}
-$quizId = (int) $quiz['id_quizz'];
-
-$stmt = $db->prepare(
-    'SELECT q.id_question, q.enonce, r.id_reponse, r.texte
-     FROM question q
-     JOIN reponse r ON r.id_question = q.id_question
-     WHERE q.id_quizz = :id_quizz
-     ORDER BY q.id_question, r.id_reponse'
-);
-$stmt->execute(['id_quizz' => $quizId]);
-$questions = [];
-foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-    $questionId = (int) $row['id_question'];
-    if (!isset($questions[$questionId])) {
-        $questions[$questionId] = [
-            'enonce' => $row['enonce'],
-            'reponses' => [],
-        ];
-    }
-    $questions[$questionId]['reponses'][(int) $row['id_reponse']] = $row['texte'];
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if ($quiz['statut'] !== 'started') {
-        http_response_code(409);
-        exit('Ce quiz ne prend pas de réponses actuellement.');
-    }
-
-    $submittedAnswers = $_POST['answers'] ?? null;
+function correctQuizAnswers(PDO $db, array $questions, mixed $submittedAnswers): array
+{
     if ($questions === [] || !is_array($submittedAnswers)) {
         http_response_code(400);
         exit('Ce quiz ne contient aucune question à répondre.');
@@ -84,6 +43,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $validatedAnswers[$questionId] = $selectedIds;
     }
 
+    return [
+        'score' => $score,
+        'answers' => $validatedAnswers,
+    ];
+}
+
+$userId = requireAuthenticatedUser();
+$token = $_POST['token'] ?? $_GET['token'] ?? null;
+if (!is_string($token) || preg_match('/\A[a-f0-9]{64}\z/D', $token) !== 1) {
+    http_response_code(400);
+    exit('Lien de quiz invalide.');
+}
+
+$stmt = $db->prepare('SELECT id_quizz, titre, statut FROM quizz WHERE public_token = :token');
+$stmt->execute(['token' => $token]);
+$quiz = $stmt->fetch(PDO::FETCH_ASSOC);
+if ($quiz === false) {
+    http_response_code(404);
+    exit('Quiz introuvable.');
+}
+$quizId = (int) $quiz['id_quizz'];
+
+$stmt = $db->prepare(
+    'SELECT 1 FROM participation_quizz
+     WHERE id_quizz = :id_quizz AND id_utilisateur = :id_utilisateur'
+);
+$stmt->execute(['id_quizz' => $quizId, 'id_utilisateur' => $userId]);
+$alreadyTaken = $stmt->fetchColumn() !== false;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $alreadyTaken) {
+    http_response_code(409);
+}
+
+$stmt = $db->prepare(
+    'SELECT q.id_question, q.enonce, r.id_reponse, r.texte
+     FROM question q
+     JOIN reponse r ON r.id_question = q.id_question
+     WHERE q.id_quizz = :id_quizz
+     ORDER BY q.id_question, r.id_reponse'
+);
+$stmt->execute(['id_quizz' => $quizId]);
+$questions = [];
+foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    $questionId = (int) $row['id_question'];
+    if (!isset($questions[$questionId])) {
+        $questions[$questionId] = [
+            'enonce' => $row['enonce'],
+            'reponses' => [],
+        ];
+    }
+    $questions[$questionId]['reponses'][(int) $row['id_reponse']] = $row['texte'];
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$alreadyTaken) {
+    if ($quiz['statut'] !== 'started') {
+        http_response_code(409);
+        exit('Ce quiz ne prend pas de réponses actuellement.');
+    }
+
+    $submittedAnswers = $_POST['answers'] ?? null;
+    $correction = correctQuizAnswers($db, $questions, $submittedAnswers);
+    $score = $correction['score'];
+    $validatedAnswers = $correction['answers'];
+
     $db->beginTransaction();
     try {
         $stmt = $db->prepare(
@@ -95,6 +117,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             http_response_code(409);
             exit('Ce quiz a été arrêté avant l’enregistrement de tes réponses.');
         }
+
+        $stmt = $db->prepare(
+            'INSERT INTO participation_quizz (id_quizz, id_utilisateur)
+             VALUES (:id_quizz, :id_utilisateur)'
+        );
+        $stmt->execute(['id_quizz' => $quizId, 'id_utilisateur' => $userId]);
 
         $stmt = $db->prepare(
             'INSERT INTO tentative (score, score_total, date_passage, id_quizz, id_utilisateur)
@@ -126,6 +154,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $exception) {
         if ($db->inTransaction()) {
             $db->rollBack();
+        }
+        $stmt = $db->prepare(
+            'SELECT 1 FROM participation_quizz
+             WHERE id_quizz = :id_quizz AND id_utilisateur = :id_utilisateur'
+        );
+        $stmt->execute(['id_quizz' => $quizId, 'id_utilisateur' => $userId]);
+        if ($stmt->fetchColumn() !== false) {
+            http_response_code(409);
+            exit('Tu as déjà répondu à ce quiz. Tu ne peux pas le recommencer.');
         }
         throw $exception;
     }
@@ -174,7 +211,9 @@ if (is_array($_SESSION['last_quiz_result'] ?? null)
         <p>Ton score : <?= (int) $result['score'] ?> / <?= (int) $result['score_total'] ?>. Ta tentative a été enregistrée.</p>
     <?php endif; ?>
 
-    <?php if ($quiz['statut'] === 'pending'): ?>
+    <?php if ($alreadyTaken): ?>
+        <p>Tu as déjà répondu à ce quiz. Tu ne peux pas le recommencer.</p>
+    <?php elseif ($quiz['statut'] === 'pending'): ?>
         <p>Ce quiz n'a pas encore commencé.</p>
     <?php elseif ($quiz['statut'] === 'finished'): ?>
         <p>Ce quiz est terminé et n'accepte plus de réponses.</p>

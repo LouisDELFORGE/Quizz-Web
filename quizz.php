@@ -2,163 +2,138 @@
 require_once __DIR__ . '/Scripts/database.php';
 require_once __DIR__ . '/Scripts/auth.php';
 
-$userId = requireAuthenticatedUser();
+function createQuiz(PDO $db, int $userId, string $title): int
+{
+    $stmt = $db->prepare(
+        'INSERT INTO quizz (statut, titre, date_creation, public_token, id_utilisateur)
+         VALUES (:statut, :titre, :date_creation, :public_token, :id_utilisateur)'
+    );
+    $stmt->execute([
+        'statut' => 'pending',
+        'titre' => $title,
+        'date_creation' => date('Y-m-d H:i:s'),
+        'public_token' => bin2hex(random_bytes(32)),
+        'id_utilisateur' => $userId,
+    ]);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = $_POST['action'] ?? '';
+    return (int) $db->lastInsertId();
+}
 
-    if ($action === 'create_quizz') {
-        $titre = trim((string) ($_POST['titre'] ?? ''));
-        if ($titre === '') {
-            http_response_code(400);
-            exit('Le titre du quiz est requis.');
-        }
+function changeQuizStatus(PDO $db, int $quizId, int $userId, string $action): void
+{
+    $fromStatus = $action === 'start_quizz' ? 'pending' : 'started';
+    $toStatus = $action === 'start_quizz' ? 'started' : 'finished';
 
+    if ($action === 'start_quizz') {
         $stmt = $db->prepare(
-            'INSERT INTO quizz (statut, titre, date_creation, public_token, id_utilisateur)
-             VALUES (:statut, :titre, :date_creation, :public_token, :id_utilisateur)'
+            'SELECT COUNT(*)
+             FROM question q
+             WHERE q.id_quizz = :id_quizz
+               AND (
+                   NOT EXISTS (SELECT 1 FROM reponse r WHERE r.id_question = q.id_question)
+                   OR NOT EXISTS (
+                       SELECT 1 FROM reponse r
+                       WHERE r.id_question = q.id_question AND r.est_correcte = 1
+                   )
+               )'
         );
-        $stmt->execute([
-            'statut' => 'pending',
-            'titre' => $titre,
-            'date_creation' => date('Y-m-d H:i:s'),
-            'public_token' => bin2hex(random_bytes(32)),
-            'id_utilisateur' => $userId,
-        ]);
-        header('Location: quizz.php?id_quizz=' . (int) $db->lastInsertId());
-        exit;
-    }
-
-    if (in_array($action, ['start_quizz', 'stop_quizz'], true)) {
-        $quizId = filter_var($_POST['id_quizz'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if ($quizId === false) {
-            http_response_code(400);
-            exit('Identifiant de quiz invalide.');
-        }
-        requireOwnedQuiz($db, $quizId, $userId);
-
-        $fromStatus = $action === 'start_quizz' ? 'pending' : 'started';
-        $toStatus = $action === 'start_quizz' ? 'started' : 'finished';
-        if ($action === 'start_quizz') {
-            $stmt = $db->prepare(
-                'SELECT COUNT(*)
-                 FROM question q
-                 WHERE q.id_quizz = :id_quizz
-                   AND (
-                       NOT EXISTS (SELECT 1 FROM reponse r WHERE r.id_question = q.id_question)
-                       OR NOT EXISTS (
-                           SELECT 1 FROM reponse r
-                           WHERE r.id_question = q.id_question AND r.est_correcte = 1
-                       )
-                   )'
-            );
-            $stmt->execute(['id_quizz' => $quizId]);
-            $invalidQuestionCount = (int) $stmt->fetchColumn();
-
-            $stmt = $db->prepare('SELECT COUNT(*) FROM question WHERE id_quizz = :id_quizz');
-            $stmt->execute(['id_quizz' => $quizId]);
-            if ((int) $stmt->fetchColumn() === 0 || $invalidQuestionCount > 0) {
-                http_response_code(400);
-                exit('Ajoute au moins une question et une bonne réponse par question avant de commencer.');
-            }
-        }
-
-        $stmt = $db->prepare(
-            'UPDATE quizz SET statut = :new_status
-             WHERE id_quizz = :id_quizz
-               AND id_utilisateur = :id_utilisateur
-               AND statut = :old_status'
-        );
-        $stmt->execute([
-            'new_status' => $toStatus,
-            'id_quizz' => $quizId,
-            'id_utilisateur' => $userId,
-            'old_status' => $fromStatus,
-        ]);
-        if ($stmt->rowCount() !== 1) {
-            http_response_code(409);
-            exit('Le statut du quiz a changé. Recharge la page et réessaie.');
-        }
-
-        header('Location: quizz.php');
-        exit;
-    }
-
-    $quizId = filter_var($_POST['id_quizz'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    if ($quizId === false) {
-        http_response_code(400);
-        exit('Identifiant de quiz invalide.');
-    }
-    requireOwnedQuiz($db, $quizId, $userId);
-
-    if ($action === 'delete_quizz') {
-        $db->beginTransaction();
-        try {
-            $stmt = $db->prepare(
-                'DELETE FROM reponse_tentative
-                 WHERE id_tentative IN (
-                     SELECT id_tentative FROM tentative WHERE id_quizz = :id_quizz
-                 )'
-            );
-            $stmt->execute(['id_quizz' => $quizId]);
-
-            $stmt = $db->prepare('DELETE FROM tentative WHERE id_quizz = :id_quizz');
-            $stmt->execute(['id_quizz' => $quizId]);
-
-            $stmt = $db->prepare('DELETE FROM admin_quizz WHERE id_quizz = :id_quizz');
-            $stmt->execute(['id_quizz' => $quizId]);
-
-            $stmt = $db->prepare(
-                'DELETE FROM reponse
-                 WHERE id_question IN (SELECT id_question FROM question WHERE id_quizz = :id_quizz)'
-            );
-            $stmt->execute(['id_quizz' => $quizId]);
-
-            $stmt = $db->prepare('DELETE FROM question WHERE id_quizz = :id_quizz');
-            $stmt->execute(['id_quizz' => $quizId]);
-
-            $stmt = $db->prepare(
-                'DELETE FROM quizz WHERE id_quizz = :id_quizz AND id_utilisateur = :id_utilisateur'
-            );
-            $stmt->execute(['id_quizz' => $quizId, 'id_utilisateur' => $userId]);
-            $db->commit();
-        } catch (Throwable $exception) {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
-            throw $exception;
-        }
-
-        header('Location: quizz.php');
-        exit;
-    }
-
-    if ($action === 'update_title') {
-        $stmt = $db->prepare('SELECT statut FROM quizz WHERE id_quizz = :id_quizz');
         $stmt->execute(['id_quizz' => $quizId]);
-        if ($stmt->fetchColumn() !== 'pending') {
-            http_response_code(409);
-            exit('Seuls les quiz en attente peuvent être modifiés.');
-        }
-        $titre = trim((string) ($_POST['titre'] ?? ''));
-        if ($titre === '') {
+        $invalidQuestionCount = (int) $stmt->fetchColumn();
+
+        $stmt = $db->prepare('SELECT COUNT(*) FROM question WHERE id_quizz = :id_quizz');
+        $stmt->execute(['id_quizz' => $quizId]);
+        if ((int) $stmt->fetchColumn() === 0 || $invalidQuestionCount > 0) {
             http_response_code(400);
-            exit('Le titre du quiz est requis.');
+            exit('Ajoute au moins une question et une bonne réponse par question avant de commencer.');
         }
+    }
+
+    $stmt = $db->prepare(
+        'UPDATE quizz SET statut = :new_status
+         WHERE id_quizz = :id_quizz
+           AND id_utilisateur = :id_utilisateur
+           AND statut = :old_status'
+    );
+    $stmt->execute([
+        'new_status' => $toStatus,
+        'id_quizz' => $quizId,
+        'id_utilisateur' => $userId,
+        'old_status' => $fromStatus,
+    ]);
+    if ($stmt->rowCount() !== 1) {
+        http_response_code(409);
+        exit('Le statut du quiz a changé. Recharge la page et réessaie.');
+    }
+}
+
+function deleteQuiz(PDO $db, int $quizId, int $userId): void
+{
+    $db->beginTransaction();
+    try {
         $stmt = $db->prepare(
-            'UPDATE quizz SET titre = :titre
-             WHERE id_quizz = :id_quizz AND id_utilisateur = :id_utilisateur'
+            'DELETE FROM reponse_tentative
+             WHERE id_tentative IN (
+                 SELECT id_tentative FROM tentative WHERE id_quizz = :id_quizz
+             )'
         );
-        $stmt->execute(['titre' => $titre, 'id_quizz' => $quizId, 'id_utilisateur' => $userId]);
-        header('Location: quizz.php?id_quizz=' . $quizId);
-        exit;
-    }
+        $stmt->execute(['id_quizz' => $quizId]);
 
-    if ($action !== 'add_question') {
+        $stmt = $db->prepare('DELETE FROM participation_quizz WHERE id_quizz = :id_quizz');
+        $stmt->execute(['id_quizz' => $quizId]);
+
+        $stmt = $db->prepare('DELETE FROM tentative WHERE id_quizz = :id_quizz');
+        $stmt->execute(['id_quizz' => $quizId]);
+
+        $stmt = $db->prepare('DELETE FROM admin_quizz WHERE id_quizz = :id_quizz');
+        $stmt->execute(['id_quizz' => $quizId]);
+
+        $stmt = $db->prepare(
+            'DELETE FROM reponse
+             WHERE id_question IN (SELECT id_question FROM question WHERE id_quizz = :id_quizz)'
+        );
+        $stmt->execute(['id_quizz' => $quizId]);
+
+        $stmt = $db->prepare('DELETE FROM question WHERE id_quizz = :id_quizz');
+        $stmt->execute(['id_quizz' => $quizId]);
+
+        $stmt = $db->prepare(
+            'DELETE FROM quizz WHERE id_quizz = :id_quizz AND id_utilisateur = :id_utilisateur'
+        );
+        $stmt->execute(['id_quizz' => $quizId, 'id_utilisateur' => $userId]);
+        $db->commit();
+    } catch (Throwable $exception) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $exception;
+    }
+}
+
+function updateQuizTitle(PDO $db, int $quizId, int $userId, string $title): void
+{
+    if ($title === '') {
         http_response_code(400);
-        exit('Action invalide.');
+        exit('Le titre du quiz est requis.');
     }
 
+    $stmt = $db->prepare(
+        'UPDATE quizz SET titre = :titre
+         WHERE id_quizz = :id_quizz AND id_utilisateur = :id_utilisateur AND statut = :statut'
+    );
+    $stmt->execute([
+        'titre' => $title,
+        'id_quizz' => $quizId,
+        'id_utilisateur' => $userId,
+        'statut' => 'pending',
+    ]);
+    if ($stmt->rowCount() !== 1) {
+        http_response_code(409);
+        exit('Seuls les quiz en attente peuvent être modifiés.');
+    }
+}
+
+function addQuestion(PDO $db, int $quizId, mixed $questionInput, mixed $answers, mixed $correct): void
+{
     $stmt = $db->prepare('SELECT statut FROM quizz WHERE id_quizz = :id_quizz');
     $stmt->execute(['id_quizz' => $quizId]);
     if ($stmt->fetchColumn() !== 'pending') {
@@ -166,10 +141,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit('Seuls les quiz en attente peuvent être modifiés.');
     }
 
-    $question = trim((string) ($_POST['question'] ?? ''));
-    $answers = $_POST['reponses'] ?? null;
-    $correct = $_POST['bonnes'] ?? null;
-    if ($question === '' || !is_array($answers) || count($answers) < 1 || count($answers) > 4) {
+    if (!is_string($questionInput) || trim($questionInput) === ''
+        || !is_array($answers) || count($answers) < 1 || count($answers) > 4
+    ) {
         http_response_code(400);
         exit('Une question et une à quatre réponses sont requises.');
     }
@@ -195,7 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $db->beginTransaction();
     try {
         $stmt = $db->prepare('INSERT INTO question (enonce, id_quizz) VALUES (:enonce, :id_quizz)');
-        $stmt->execute(['enonce' => $question, 'id_quizz' => $quizId]);
+        $stmt->execute(['enonce' => trim($questionInput), 'id_quizz' => $quizId]);
         $questionId = (int) $db->lastInsertId();
 
         $stmt = $db->prepare(
@@ -216,6 +190,97 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         throw $exception;
     }
+}
+
+function fetchQuizQuestions(PDO $db, int $quizId): array
+{
+    $stmt = $db->prepare(
+        'SELECT q.id_question, q.enonce, r.texte
+         FROM question q
+         LEFT JOIN reponse r ON r.id_question = q.id_question
+         WHERE q.id_quizz = :id_quizz
+         ORDER BY q.id_question, r.id_reponse'
+    );
+    $stmt->execute(['id_quizz' => $quizId]);
+
+    $questions = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $questionId = (int) $row['id_question'];
+        if (!isset($questions[$questionId])) {
+            $questions[$questionId] = [
+                'id_question' => $questionId,
+                'enonce' => $row['enonce'],
+                'reponses' => [],
+            ];
+        }
+        if ($row['texte'] !== null) {
+            $questions[$questionId]['reponses'][] = $row['texte'];
+        }
+    }
+
+    return array_values($questions);
+}
+
+$userId = requireQuizCreatorUser($db);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+
+    if ($action === 'create_quizz') {
+        $titre = trim((string) ($_POST['titre'] ?? ''));
+        if ($titre === '') {
+            http_response_code(400);
+            exit('Le titre du quiz est requis.');
+        }
+
+        $quizId = createQuiz($db, $userId, $titre);
+        header('Location: quizz.php?id_quizz=' . $quizId);
+        exit;
+    }
+
+    if (in_array($action, ['start_quizz', 'stop_quizz'], true)) {
+        $quizId = filter_var($_POST['id_quizz'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($quizId === false) {
+            http_response_code(400);
+            exit('Identifiant de quiz invalide.');
+        }
+        requireOwnedQuiz($db, $quizId, $userId);
+
+        changeQuizStatus($db, $quizId, $userId, $action);
+
+        header('Location: quizz.php');
+        exit;
+    }
+
+    $quizId = filter_var($_POST['id_quizz'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($quizId === false) {
+        http_response_code(400);
+        exit('Identifiant de quiz invalide.');
+    }
+    requireOwnedQuiz($db, $quizId, $userId);
+
+    if ($action === 'delete_quizz') {
+        deleteQuiz($db, $quizId, $userId);
+        header('Location: quizz.php');
+        exit;
+    }
+
+    if ($action === 'update_title') {
+        $titre = trim((string) ($_POST['titre'] ?? ''));
+        updateQuizTitle($db, $quizId, $userId, $titre);
+        header('Location: quizz.php?id_quizz=' . $quizId);
+        exit;
+    }
+
+    if ($action !== 'add_question') {
+        http_response_code(400);
+        exit('Action invalide.');
+    }
+
+    $question = $_POST['question'] ?? null;
+    $answers = $_POST['reponses'] ?? null;
+    $correct = $_POST['bonnes'] ?? null;
+    addQuestion($db, $quizId, $question, $answers, $correct);
 
     header('Location: quizz.php?id_quizz=' . $quizId);
     exit;
@@ -234,9 +299,7 @@ if (isset($_GET['id_quizz'])) {
         exit('Identifiant de quiz invalide.');
     }
     $quiz = requireOwnedQuiz($db, $quizId, $userId);
-    $stmt = $db->prepare('SELECT id_question, enonce FROM question WHERE id_quizz = :id_quizz ORDER BY id_question');
-    $stmt->execute(['id_quizz' => $quizId]);
-    $questions = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $questions = fetchQuizQuestions($db, $quizId);
 }
 ?>
 <!DOCTYPE html>
@@ -252,6 +315,11 @@ if (isset($_GET['id_quizz'])) {
     <ul>
         <li id="login"><a href="./login.html">CONNEXION</a></li>
         <li id="register"><a href="./register.html">CREER UN COMPTE</a></li>
+        <li id="logout" hidden>
+            <form class="site-logout-form" method="post" action="./Scripts/logout.php">
+                <button class="site-logout-button" type="submit">Déconnexion</button>
+            </form>
+        </li>
         <a href="./index.php">
             <img src="assets/image/logo.png" alt="Logo">
         </a>
@@ -334,11 +402,7 @@ if (isset($_GET['id_quizz'])) {
         <?php foreach ($questions as $question): ?>
             <section>
                 <h2><?= htmlspecialchars($question['enonce'], ENT_QUOTES, 'UTF-8') ?></h2>
-                <?php
-                $stmt = $db->prepare('SELECT texte FROM reponse WHERE id_question = :id_question ORDER BY id_reponse');
-                $stmt->execute(['id_question' => $question['id_question']]);
-                $answers = $stmt->fetchAll(PDO::FETCH_COLUMN);
-                ?>
+                <?php $answers = $question['reponses']; ?>
                 <?php if ($answers !== []): ?>
                     <ul>
                         <?php foreach ($answers as $answer): ?>

@@ -11,10 +11,16 @@ $nom = trim($_POST['nom'] ?? '');
 $prenom = trim($_POST['prenom'] ?? '');
 $email = trim($_POST['email'] ?? '');
 $password = $_POST['password'] ?? '';
+$role = $_POST['role'] ?? '';
 
 if ($nom === '' || $prenom === '' || $email === '' || $password === '') {
     http_response_code(400);
     exit('Tous les champs sont requis.');
+}
+
+if (!in_array($role, ['user', 'school', 'entreprise'], true)) {
+    http_response_code(400);
+    exit('Type de compte invalide.');
 }
 
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -37,7 +43,7 @@ try {
         ':username' => $prenom . ' ' . $nom,
         ':email' => $email,
         ':password' => password_hash($password, PASSWORD_DEFAULT),
-        ':role' => 'user'
+        ':role' => $role
     ]);
 } catch (PDOException $exception) {
     if ((int) $exception->getCode() === 23000) {

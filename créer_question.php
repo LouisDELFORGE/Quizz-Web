@@ -2,7 +2,7 @@
 require_once __DIR__ . '/Scripts/database.php';
 require_once __DIR__ . '/Scripts/auth.php';
 
-$userId = requireAuthenticatedUser();
+$userId = requireQuizCreatorUser($db);
 $quizId = filter_var($_GET['id_quizz'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 if ($quizId === false) {
     http_response_code(400);
@@ -23,6 +23,11 @@ requireOwnedQuiz($db, $quizId, $userId);
     <ul>
         <li id="login"><a href="./login.html">CONNEXION</a></li>
         <li id="register"><a href="./register.html">CREER UN COMPTE</a></li>
+        <li id="logout" hidden>
+            <form class="site-logout-form" method="post" action="./Scripts/logout.php">
+                <button class="site-logout-button" type="submit">Déconnexion</button>
+            </form>
+        </li>
         <a href="./index.php">
             <img src="assets/image/logo.png" alt="Logo">
         </a>

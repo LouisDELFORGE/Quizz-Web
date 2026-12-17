@@ -11,6 +11,11 @@
       <ul>
         <li><a href="./login.html">CONNEXION</a></li>
         <li><a href="./register.html">CREER UN COMPTE</a></li>
+        <li id="logout" hidden>
+          <form class="site-logout-form" method="post" action="./Scripts/logout.php">
+            <button class="site-logout-button" type="submit">Déconnexion</button>
+          </form>
+        </li>
         <a href="index.php">
           <img src="assets/image/logo.png" alt="Logo" />
         </a>
@@ -28,5 +33,6 @@
       document.getElementById("redirect").value =
         new URLSearchParams(window.location.search).get("redirect") || "";
     </script>
+    <script src="./Scripts/checklogin.js"></script>
   </body>
 </html>

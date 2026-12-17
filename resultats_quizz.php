@@ -2,7 +2,7 @@
 require_once __DIR__ . '/Scripts/database.php';
 require_once __DIR__ . '/Scripts/auth.php';
 
-$userId = requireAuthenticatedUser();
+$userId = requireQuizCreatorUser($db);
 $quizId = filter_var($_GET['id_quizz'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 if ($quizId === false) {
     http_response_code(400);

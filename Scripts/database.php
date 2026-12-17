@@ -2,6 +2,11 @@
 $db = new PDO('sqlite:' . dirname(__DIR__) . '/database.db');
 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $db->exec('PRAGMA foreign_keys = ON');
+$db->exec(
+    "UPDATE utilisateur SET role = 'school'
+         WHERE id_utilisateur IN (SELECT DISTINCT id_utilisateur FROM quizz)
+             AND (role IS NULL OR role NOT IN ('entreprise', 'admin'))"
+);
 $quizColumns = $db->query('PRAGMA table_info(quizz)')->fetchAll(PDO::FETCH_COLUMN, 1);
 if (!in_array('public_token', $quizColumns, true)) {
     $db->exec('ALTER TABLE quizz ADD COLUMN public_token TEXT');
@@ -33,5 +38,18 @@ $db->exec(
         FOREIGN KEY (id_question) REFERENCES question(id_question),
         FOREIGN KEY (id_reponse) REFERENCES reponse(id_reponse)
     )'
+);
+$db->exec(
+    'CREATE TABLE IF NOT EXISTS participation_quizz (
+        id_quizz INTEGER NOT NULL,
+        id_utilisateur INTEGER NOT NULL,
+        PRIMARY KEY (id_quizz, id_utilisateur),
+        FOREIGN KEY (id_quizz) REFERENCES quizz(id_quizz),
+        FOREIGN KEY (id_utilisateur) REFERENCES utilisateur(id_utilisateur)
+    )'
+);
+$db->exec(
+    'INSERT OR IGNORE INTO participation_quizz (id_quizz, id_utilisateur)
+     SELECT DISTINCT id_quizz, id_utilisateur FROM tentative'
 );
 ?>
