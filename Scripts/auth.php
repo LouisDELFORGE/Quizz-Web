@@ -29,7 +29,7 @@ function requireQuizCreatorUser(PDO $db): int
 
     if (!in_array($stmt->fetchColumn(), ['school', 'entreprise'], true)) {
         http_response_code(403);
-        exit('Cette page est réservée aux comptes école et entreprise.');
+        exit('Ecole et entreprises seulement');
     }
 
     return $userId;
@@ -52,7 +52,7 @@ function requireAdminUser(PDO $db): int
 function requireOwnedQuiz(PDO $db, int $quizId, int $userId): array
 {
     $stmt = $db->prepare(
-        'SELECT id_quizz, titre
+        'SELECT id_quizz, titre, statut
          FROM quizz
          WHERE id_quizz = :id_quizz AND id_utilisateur = :id_utilisateur'
     );
@@ -64,7 +64,7 @@ function requireOwnedQuiz(PDO $db, int $quizId, int $userId): array
     $quiz = $stmt->fetch(PDO::FETCH_ASSOC);
     if ($quiz === false) {
         http_response_code(404);
-        exit('Quiz introuvable.');
+        exit('Quiz exoste pas');
     }
 
     return $quiz;

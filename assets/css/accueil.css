@@ -134,6 +134,92 @@ main {
   padding: 48px 20px;
 }
 
+.home-page {
+  width: 100%;
+  padding: 32px 5%;
+}
+
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.72fr);
+  align-items: center;
+  width: min(1120px, 100%);
+  min-height: calc(100vh - 178px);
+  margin: 0 auto;
+  gap: clamp(32px, 6vw, 72px);
+}
+
+.home-copy {
+  max-width: 620px;
+}
+
+.home-eyebrow {
+  margin: 0 0 12px;
+  color: var(--rose);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.home-copy h1 {
+  margin: 0;
+  color: var(--violet);
+  font-size: clamp(3.2rem, 9vw, 7.5rem);
+  line-height: 0.95;
+}
+
+.home-description {
+  max-width: 520px;
+  margin: 24px 0 32px;
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  line-height: 1.7;
+}
+
+.home-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 14px 24px;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--violet);
+  border: 2px solid var(--violet);
+  border-radius: 999px;
+  box-shadow: 0 10px 24px rgba(61, 38, 143, 0.18);
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+.home-action:hover {
+  background: var(--rose);
+  border-color: var(--rose);
+  box-shadow: 0 12px 28px rgba(255, 0, 72, 0.22);
+  transform: translateY(-2px);
+}
+
+.home-visual {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  max-height: 560px;
+  overflow: hidden;
+  background: transparent;
+}
+
+.home-visual img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: transparent;
+}
+
 .case1 {
   width: min(900px, 100%);
   text-align: center;
@@ -228,6 +314,32 @@ form button:hover {
 
   main {
     min-height: calc(100vh - 130px);
+  }
+
+  .home-page {
+    padding: 24px 16px 40px;
+  }
+
+  .home-hero {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    gap: 28px;
+    text-align: center;
+  }
+
+  .home-copy {
+    margin: 0 auto;
+  }
+
+  .home-description {
+    margin: 18px auto 26px;
+  }
+
+  .home-visual {
+    width: min(420px, 100%);
+    max-height: none;
+    justify-self: center;
+    background-image:transparent;
   }
 
   form {
@@ -528,7 +640,7 @@ form button:hover {
 .quiz-page .quiz-button:hover {
   background: linear-gradient(135deg, var(--rose) 0%, var(--orange) 100%);
   box-shadow: 0 10px 22px rgba(255, 107, 126, 0.28);
-  transform: translateY(-2px);
+  transform: translateY(-3px);  
 }
 
 .quiz-page button:active,

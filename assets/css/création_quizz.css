@@ -65,8 +65,8 @@
 }
 
 .question-page #champs_reponses > div {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 14px;
@@ -76,12 +76,13 @@
 }
 
 .question-page #champs_reponses > div > label:first-child {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   margin: 0;
   font-weight: 700;
 }
 
 .question-page #champs_reponses input[type="text"] {
+  flex: 1 1 240px;
   width: 100%;
   min-width: 0;
 }
@@ -95,7 +96,6 @@
 }
 
 .question-page #champs_reponses label:last-child {
-  grid-column: 2;
   margin: 0;
   white-space: nowrap;
 }
@@ -114,13 +114,5 @@
   .question-page form {
     width: 100%;
     padding: 20px;
-  }
-
-  .question-page #champs_reponses > div {
-    grid-template-columns: 1fr;
-  }
-
-  .question-page #champs_reponses label:last-child {
-    grid-column: 1;
   }
 }
